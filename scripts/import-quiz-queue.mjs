@@ -20,6 +20,8 @@ const run = args => {
   const result = spawnSync('npx', ['--yes','wrangler@4',...args], {encoding:'utf8',maxBuffer:10*1024*1024});
   // Never emit arbitrary CLI output: it can include private content or configuration.
   if (result.status !== 0) throw Error('Cloudflare command failed; import can be retried after checking configuration');
+  // Remote file imports emit progress messages even with --json; only SELECT/list need parsing.
+  if (args.includes('--file')) return null;
   return JSON.parse(result.stdout);
 };
 const databases = run(['d1','list','--json']);
