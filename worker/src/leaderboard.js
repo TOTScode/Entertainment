@@ -18,7 +18,7 @@ export function periodStart(period, ts) {
 const publicName = (u) => u.nickname || "Участник " + u.id;
 export async function leaderboard(
   db,
-  { userId, admin = false, seasonId = null, limit = 100, ts = Math.floor(Date.now() / 1000) },
+  { userId, admin = false, excludedUserIds = new Set(), seasonId = null, limit = 100, ts = Math.floor(Date.now() / 1000) },
 ) {
   const current = competitionSeason(ts);
   let s = current;
@@ -59,7 +59,7 @@ export async function leaderboard(
   });
   const rows = rankParticipants(
     users.results
-      .filter((u) => (admin || (ts >= FIRST_SEASON_START && u.blocked_at == null)) && (!archived || u.created_at < s.ends_at))
+      .filter((u) => !excludedUserIds.has(u.id) && (admin || (ts >= FIRST_SEASON_START && u.blocked_at == null)) && (!archived || u.created_at < s.ends_at))
       .map(row),
   );
   return {
@@ -76,7 +76,7 @@ export async function leaderboard(
     sort: "quiz_rating_desc",
     total: rows.length,
     rows: rows.slice(0, Math.min(Math.max(Number(limit) || 100, 1), 100)),
-    me: users.results.find((u) => u.id === userId && (!archived || u.created_at < s.ends_at))
+    me: !excludedUserIds.has(userId) && users.results.find((u) => u.id === userId && (!archived || u.created_at < s.ends_at))
       ? rows.find((r) => r.id === userId) || {
           ...row(users.results.find((u) => u.id === userId)),
           rank: null,

@@ -330,7 +330,7 @@ test('admin prediction exception is server-authorized; forged flags fail; normal
   const real=await call('/api/predictions',player,{method:'POST',body:{...payload,match_id:future.id}});assert.equal(real.status,200);assert.equal(real.data.prediction.is_admin_test,false);
   clock+=120;await (await import('../src/predictions.js')).settleMatch(env.DB,future,[1,0],clock);
   const board=(await call('/api/leaderboard',player)).data;
-  assert.equal(board.rows.find(r=>r.id===ADMIN).predictions,0);assert.equal(board.rows.find(r=>r.id===7).predictions,1);
+  assert.equal(board.rows.some(r=>r.id===ADMIN),false);assert.equal(board.rows.find(r=>r.id===7).predictions,1);
  } finally {Date.now=originalNow;}
 });
 
@@ -472,4 +472,22 @@ test('policy admin: private drafts, mandatory publication fields, immutable vers
   assert.deepEqual(env.DB.raw.prepare("SELECT action FROM audit_log WHERE action LIKE 'policy_%' ORDER BY id").all().map(r=>r.action),['policy_draft_save','policy_publish','policy_draft_save']);
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n,ledgerCount);
   assert.equal((await call('/api/me',alexey)).data.preferences.publication_prompt.needs_choice,true);
+});
+
+test('all configured administrators are excluded before ranking and counting, while management and history remain available', async () => {
+  const admin={id:ADMIN,first_name:'Admin'},secondAdmin={id:999,first_name:'Second admin'};
+  for(const u of [admin,secondAdmin,alexey,{id:8,first_name:'Player'}])await call('/api/me',u);
+  env.DB.raw.prepare('UPDATE users SET public_profile=1,public_avatar=1').run();
+  const ledgerCount=env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n;
+  for(const viewer of [alexey,admin,secondAdmin]) {
+    const board=(await call('/api/leaderboard?include_admins=true',viewer)).data;
+    assert.equal(board.total,2);
+    assert.deepEqual(board.rows.map(r=>r.id).sort((a,b)=>a-b),[7,8]);
+    assert.equal(board.rows[0].rank,1);
+    assert.equal(board.me?.id ?? null,viewer.id===7?7:null);
+  }
+  assert.equal((await call('/api/admin/users?q=999',admin)).data.users[0].id,999);
+  assert.equal((await call('/api/users/999',admin)).data.balance,10);
+  assert.equal((await call('/api/history',secondAdmin)).data.items.length,1);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n,ledgerCount);
 });

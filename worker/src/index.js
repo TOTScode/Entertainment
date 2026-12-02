@@ -3,7 +3,7 @@
 // Каждый запрос к API проверяет подпись Telegram initData, поэтому подделать пользователя или баланс нельзя.
 
 import { safeEqual, validateInitData, webhookSecret } from "./auth.js";
-import { handleAdmin, isAdmin } from "./admin.js";
+import { handleAdmin, isAdmin, adminIds } from "./admin.js";
 import { handleUpdate } from "./bot.js";
 import { toBist } from "./money.js";
 import {
@@ -135,7 +135,7 @@ async function handleApi(request, env, path) {
 
   const params = new URL(request.url).searchParams;
   if (path === "/api/leaderboard" && request.method === "GET") {
-    return json(await leaderboard(env.DB, { seasonId: params.get("season"), userId: user.id, admin: isAdmin(env, user.id), ts: now }));
+    return json(await leaderboard(env.DB, { seasonId: params.get("season"), userId: user.id, admin: isAdmin(env, user.id), excludedUserIds: adminIds(env), ts: now }));
   }
 
   // Публичный профиль другого участника: без истории операций
