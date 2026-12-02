@@ -188,12 +188,28 @@ test("API таблицы, истории и статистики", async () => {
 
   const board = await call("/api/leaderboard?period=week", alexey);
   assert.equal(board.data.sort, "quiz_rating_desc");
-  assert.equal(board.data.rows.length, 0); // no publication without consent
+  assert.equal(board.data.rows.length, 2); // registration enters the season table; profile details remain private
   assert.equal(board.data.me.id, 7);
 
   const hist = await call("/api/history", alexey);
   assert.deepEqual(hist.data.items.map((t) => [t.amount, t.type]), [[10, "signup_bonus"]]);
   assert.equal((await call("/api/leaderboard")).status, 401);
+});
+
+test('season table includes registered private profiles without a published policy, while amounts and avatars stay private',async()=>{
+ const originalNow=Date.now;Date.now=()=>Date.parse('2026-12-02T12:00:00+03:00');
+ try {
+  for(const user of [alexey,{id:8,first_name:'Private real name',username:'private_username',photo_url:'https://example.invalid/avatar.jpg'}])await call('/api/me',user);
+  env.DB.raw.prepare("UPDATE users SET nickname='Футбольный ник' WHERE id=8").run();
+  assert.equal((await call('/api/policy')).data.policy,null);
+  const board=(await call('/api/leaderboard',alexey)).data;
+  assert.equal(board.rows.length,2);
+  const row=board.rows.find(r=>r.id===8);assert.equal(row.name,'Футбольный ник');assert.equal(row.photo_url,null);assert.equal(row.profile_public,false);
+  for(const key of ['balance','earned','spent','stake','payout','username','first_name','last_name'])assert.equal(row[key],undefined,key);
+  assert.equal((await call('/api/users/8',alexey)).status,404);
+  env.DB.raw.prepare("UPDATE users SET blocked_at=1 WHERE id=8").run();
+  assert.equal((await call('/api/leaderboard',alexey)).data.rows.length,1);
+ } finally {Date.now=originalNow;}
 });
 
 test("расписание до старта создаёт только первый зимний сезон", async () => {

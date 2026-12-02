@@ -239,7 +239,7 @@ test("quiz rating order ignores qualification and money; equal scores share rank
   const c = await leaderboard(db, { userId: 1, ts: NOW });
   assert.equal(
     c.rows.some((r) => r.id === 1),
-    false,
+    true,
   );
   assert.equal(c.me.id, 1);
 });

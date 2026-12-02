@@ -201,9 +201,10 @@ function boardRow(r) {
   const name = document.createElement("th");
   name.scope = "row";
   name.className = "name-cell";
-  const who = document.createElement("button");
+  const canOpenProfile = r.id === me.id || me.is_admin || r.profile_public;
+  const who = document.createElement(canOpenProfile ? "button" : "span");
   who.className = "table-participant";
-  who.onclick = () => (r.id === me.id ? openTab("profile") : openUser(r));
+  if (canOpenProfile) who.onclick = () => (r.id === me.id ? openTab("profile") : openUser(r));
   const label = document.createElement("span");
   label.textContent = r.name;
   const identity = document.createElement("span");
@@ -1976,10 +1977,10 @@ async function loadPrivacy() {
     $("pref-avatar").checked = Boolean(prefs.public_avatar);
     $("policy-content").textContent = privacyPolicy
       ? `${privacyPolicy.operator}\n${privacyPolicy.contacts}\n${privacyPolicy.policy_text}\nЦели: ${privacyPolicy.purposes}\nОснования: ${privacyPolicy.legal_bases}\nХранение: ${privacyPolicy.retention}\nСервисы и страны: ${privacyPolicy.services.map((s) => s.name + " — " + s.purpose + " (" + s.countries.join(", ") + ")").join("; ")}\nОбращения: ${privacyPolicy.rights}`
-      : "Оператор и политика данных ещё не утверждены. До публикации политики включение публичности и рекламы недоступно; отключить их можно в любой момент.";
+      : "Оператор и политика данных ещё не утверждены. Участники уже видны в таблице. До публикации политики открытие карточки профиля, показ аватара и включение рекламы недоступны; отключить их можно в любой момент.";
     $("consent-text").textContent = privacyPolicy
       ? `${privacyPolicy.publication_consent}\n${privacyPolicy.avatar_consent}\nСогласия добровольные и отдельные; сохраняется версия ${privacyPolicy.version}.`
-      : "Публикация профиля и аватара доступна после публикации политики данных.";
+      : "Открытие карточки профиля и показ аватара доступны после публикации политики данных.";
   } catch (e) {
     $("policy-content").textContent = e.message;
   }

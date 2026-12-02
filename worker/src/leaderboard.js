@@ -29,7 +29,7 @@ export async function leaderboard(
   }
   const [users, frozen, participants] = await db.batch([
     db.prepare(
-      "SELECT u.id,u.created_at,u.nickname,u.photo_url,u.public_profile,u.public_avatar,COALESCE(SUM(t.amount),0)>=1000000 AS qualified FROM users u LEFT JOIN transactions t ON t.user_id=u.id GROUP BY u.id",
+      "SELECT u.id,u.created_at,u.nickname,u.photo_url,u.public_profile,u.public_avatar,u.blocked_at,COALESCE(SUM(t.amount),0)>=1000000 AS qualified FROM users u LEFT JOIN transactions t ON t.user_id=u.id GROUP BY u.id",
     ),
     db.prepare("SELECT qualification_frozen_at AS frozen_at FROM seasons WHERE id=?").bind(s.id),
     db.prepare("SELECT user_id,qualified,statistics FROM season_participants WHERE season_id=?").bind(s.id),
@@ -59,7 +59,7 @@ export async function leaderboard(
   });
   const rows = rankParticipants(
     users.results
-      .filter((u) => ts >= FIRST_SEASON_START && u.public_profile && (!archived || u.created_at < s.ends_at))
+      .filter((u) => ts >= FIRST_SEASON_START && u.blocked_at == null && (!archived || u.created_at < s.ends_at))
       .map(row),
   );
   return {
