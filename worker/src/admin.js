@@ -65,6 +65,7 @@ const publicUser = (u) => ({
   id: u.id,
   name: displayName(u),
   username: u.username,
+  photo_url: u.photo_url,
   balance: toBist(u.balance),
   created_at: u.created_at,
   is_blocked: u.blocked_at != null,
@@ -299,7 +300,13 @@ async function complianceAdmin(request, env, admin, path, json, now) {
   const question = /^\/api\/admin\/questions\/(\d+)\/void$/.exec(path);
   if (question && request.method === "POST")
     return json(await voidQuestion(db, Number(question[1]), body, admin.id, now));
+  if (path === "/api/admin/policy" && request.method === "GET") {
+    const { results } = await db.prepare("SELECT version,body,published_at,published_by FROM policy_documents ORDER BY published_at IS NULL DESC,published_at DESC,version DESC LIMIT 100").all();
+    return json({ items: results.map(({ body, ...item }) => ({ ...item, policy: JSON.parse(body) })) });
+  }
   if (path === "/api/admin/policy" && request.method === "PUT") {
+    if ("publish" in body && typeof body.publish !== "boolean")
+      throw new SeasonError("Укажите действие: черновик или публикация", 400);
     if (!/^[a-zA-Z0-9._-]{1,60}$/.test(body.version || ""))
       throw new SeasonError("Укажите версию политики", 400);
     if (body.publish) validatePolicy(body.policy || {});
@@ -307,8 +314,10 @@ async function complianceAdmin(request, env, admin, path, json, now) {
       .prepare("SELECT published_at FROM policy_documents WHERE version=?")
       .bind(body.version)
       .first();
-    if (old?.published_at) throw new SeasonError("Опубликованную версию нельзя менять");
-    await db
+    if (old?.published_at != null) throw new SeasonError("Опубликованную версию нельзя менять");
+    if (!body.policy || typeof body.policy !== "object" || Array.isArray(body.policy))
+      throw new SeasonError("Укажите содержание политики", 400);
+    await db.batch([db
       .prepare(
         "INSERT INTO policy_documents(version,body,published_at,published_by) VALUES(?,?,?,?) ON CONFLICT(version) DO UPDATE SET body=excluded.body,published_at=excluded.published_at,published_by=excluded.published_by",
       )
@@ -317,8 +326,9 @@ async function complianceAdmin(request, env, admin, path, json, now) {
         JSON.stringify(body.policy || {}),
         body.publish ? now : null,
         body.publish ? admin.id : null,
-      )
-      .run();
+      ),
+      db.prepare("INSERT INTO audit_log(admin_id,action,reason,after_data,created_at) VALUES(?,?,?,?,?)")
+        .bind(admin.id, body.publish ? "policy_publish" : "policy_draft_save", body.publish ? "Публикация политики обработки данных" : "Сохранение черновика политики", JSON.stringify({ version: body.version }), now)]);
     return json({ ok: true });
   }
   if (path === "/api/admin/requests" && request.method === "GET")

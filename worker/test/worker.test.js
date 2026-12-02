@@ -369,3 +369,107 @@ test('hide participant profile preserves history; balance adjustment and audit a
  assert.equal(await getBalance(env.DB,alexey.id),11*UNIT);
  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n,count);
 });
+
+test('publication popup: existing/new users, pending choice, policy confirmation, independent avatar and server persistence', async () => {
+  const first = (await call('/api/me', alexey)).data;
+  const pending = first.preferences.publication_prompt;
+  assert.equal(pending.needs_choice, true);
+  assert.equal(pending.pending_policy, true);
+  assert.equal((await call('/api/me', alexey)).data.preferences.publication_prompt.needs_choice, true);
+  const choice = {notice_version:pending.version,public_profile:true,public_avatar:true,dismissed:false,confirm_consent:true};
+  assert.equal((await call('/api/publication-choice', null, {method:'POST',body:choice})).status,401);
+  const saved = await call('/api/publication-choice',alexey,{method:'POST',body:choice});
+  assert.equal(saved.status,200);
+  assert.equal(saved.data.public_profile,0);
+  assert.equal(saved.data.public_avatar,0);
+  assert.equal(saved.data.publication_prompt.requested_avatar,true);
+  assert.equal((await call('/api/me',alexey)).data.preferences.publication_prompt.needs_choice,false);
+  assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM privacy_events WHERE granted=1").get().n,0);
+  // Publishing a policy requires a fresh confirmation; never auto-enable earlier requests.
+  env.DB.raw.prepare('INSERT INTO policy_documents VALUES(?,?,?,?)').run('fixture-v1',JSON.stringify({processing_basis:'contract'}),Date.now()/1000,ADMIN);
+  const published=(await call('/api/me',alexey)).data.preferences.publication_prompt;
+  assert.equal(published.needs_choice,true);
+  assert.equal(published.requested_profile,true);
+  assert.equal((await call('/api/publication-choice',alexey,{method:'POST',body:choice})).status,409);
+  const current={...choice,notice_version:published.version};
+  assert.equal((await call('/api/publication-choice',alexey,{method:'POST',body:{...current,confirm_consent:false}})).status,400);
+  assert.equal((await call('/api/publication-choice',alexey,{method:'POST',body:{...current,public_profile:false}})).status,400);
+  const opted = await call('/api/publication-choice',alexey,{method:'POST',body:{...current,public_avatar:false}});
+  assert.equal(opted.data.public_profile,1);
+  assert.equal(opted.data.public_avatar,0);
+  assert.equal(opted.data.publication_prompt.needs_choice,false);
+  assert.equal(env.DB.raw.prepare('SELECT policy_version FROM privacy_events WHERE granted=1').get().policy_version,'fixture-v1');
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM publication_choices').get().n,2);
+  assert.equal((await call('/api/me',{id:88,first_name:'New'})).data.preferences.publication_prompt.needs_choice,true);
+});
+
+test('closing popup never grants publication, changes existing choices or acknowledges it for another user', async () => {
+  const p=(await call('/api/me',alexey)).data.preferences.publication_prompt;
+  env.DB.raw.prepare('UPDATE users SET public_profile=1,public_avatar=1 WHERE id=?').run(alexey.id);
+  const closed=await call('/api/publication-choice',alexey,{method:'POST',body:{notice_version:p.version,dismissed:true,public_profile:false,public_avatar:false}});
+  assert.equal(closed.status,200);
+  assert.equal(closed.data.public_profile,1);
+  assert.equal(closed.data.public_avatar,1);
+  assert.equal((await call('/api/me',alexey)).data.preferences.publication_prompt.needs_choice,false);
+  assert.equal((await call('/api/me',{id:89,first_name:'Other'})).data.preferences.publication_prompt.needs_choice,true);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM privacy_events').get().n,0);
+});
+
+test('admin sees private avatars and blocked users; forged admin flags do not expose them to ordinary users', async () => {
+  const admin={id:ADMIN,first_name:'Admin'};
+  await call('/api/me',admin);await call('/api/me',{...alexey,photo_url:'https://example.invalid/avatar'});
+  await call('/api/me',{id:89,first_name:'Blocked'});
+  env.DB.raw.prepare('UPDATE users SET blocked_at=1 WHERE id=89').run();
+  const ordinary=(await call('/api/leaderboard?admin=true',alexey)).data;
+  assert.equal(ordinary.rows.find(u=>u.id===alexey.id).photo_url,null);
+  assert.equal(ordinary.rows.some(u=>u.id===89),false);
+  const full=(await call('/api/leaderboard',admin)).data;
+  assert.equal(full.rows.find(u=>u.id===alexey.id).photo_url,'https://example.invalid/avatar');
+  assert.equal(full.rows.some(u=>u.id===89),true);
+  assert.equal((await call('/api/users/7',{id:89,first_name:'Blocked'})).status,404);
+  assert.equal((await call('/api/users/7',admin)).data.balance,10);
+  assert.equal((await call('/api/admin/users?q=7',admin)).data.users[0].photo_url,'https://example.invalid/avatar');
+  assert.equal((await call('/api/admin/users?q=7',alexey)).status,403);
+  for(const u of ordinary.rows)assert.equal('balance' in u,false);
+});
+
+test('blocked participant can dismiss popup without restoring publication or changing ledger', async () => {
+  const prompt=(await call('/api/me',alexey)).data.preferences.publication_prompt;
+  env.DB.raw.prepare('UPDATE users SET blocked_at=1 WHERE id=?').run(alexey.id);
+  const count=env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n;
+  const result=await call('/api/publication-choice',alexey,{method:'POST',body:{notice_version:prompt.version,public_profile:false,public_avatar:false,dismissed:true}});
+  assert.equal(result.status,200);
+  assert.equal(result.data.public_profile,0);
+  assert.equal(result.data.publication_prompt.needs_choice,false);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n,count);
+});
+
+test('policy admin: private drafts, mandatory publication fields, immutable versions and audit', async () => {
+  const admin={id:ADMIN,first_name:'Admin'};
+  await call('/api/me',admin);await call('/api/me',alexey);
+  assert.equal((await call('/api/admin/policy',alexey)).status,403);
+  assert.equal((await call('/api/admin/policy')).status,401);
+  assert.equal((await call('/api/admin/policy',alexey,{method:'PUT',body:{version:'private-v1',policy:{},publish:false}})).status,403);
+  const ledgerCount=env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n;
+  const draft={version:'private-v1',policy:{operator:'TEST OPERATOR'},publish:false};
+  assert.equal((await call('/api/admin/policy',admin,{method:'PUT',body:draft})).status,200);
+  assert.equal((await call('/api/policy')).data.policy,null);
+  let items=(await call('/api/admin/policy',admin)).data.items;
+  assert.equal(items.length,1);assert.equal(items[0].policy.operator,'TEST OPERATOR');assert.equal(items[0].published_at,null);
+  assert.equal((await call('/api/admin/policy',admin,{method:'PUT',body:{...draft,publish:true}})).status,400);
+  const policy={operator:'TEST OPERATOR',operator_address:'TEST ADDRESS',contacts:'test@example.invalid',policy_text:'TEST ONLY',purposes:'TEST',legal_bases:'TEST',retention:'TEST',rights:'TEST',personal_data:'TEST',operations:'TEST',withdrawal:'TEST',cross_border_basis:'TEST',age_requirements:'TEST',processing_basis:'contract',processing_legal_reference:'TEST',processing_consent:'TEST',publication_consent:'TEST',avatar_consent:'TEST',marketing_consent:'TEST',services:[{name:'TEST',purpose:'TEST',countries:['TEST']}],legal_review_confirmed:true};
+  for(const services of [[null],[{name:' ',purpose:'TEST',countries:['TEST']}],[{name:'TEST',purpose:'TEST',countries:[null]}]]) {
+    assert.equal((await call('/api/admin/policy',admin,{method:'PUT',body:{...draft,policy:{...policy,services},publish:true}})).status,400);
+  }
+  assert.equal((await call('/api/admin/policy',admin,{method:'PUT',body:{...draft,policy,publish:true}})).status,200);
+  assert.equal((await call('/api/policy')).data.policy.version,'private-v1');
+  const immutable=await call('/api/admin/policy',admin,{method:'PUT',body:{...draft,policy:{operator:'Changed'}}});
+  assert.equal(immutable.status,409);
+  assert.equal((await call('/api/admin/policy',admin,{method:'PUT',body:{version:'private-v2',policy:{},publish:false}})).status,200);
+  assert.equal((await call('/api/policy')).data.policy.version,'private-v1');
+  items=(await call('/api/admin/policy',admin)).data.items;
+  assert.equal(items.find(i=>i.version==='private-v1').published_by,ADMIN);
+  assert.deepEqual(env.DB.raw.prepare("SELECT action FROM audit_log WHERE action LIKE 'policy_%' ORDER BY id").all().map(r=>r.action),['policy_draft_save','policy_publish','policy_draft_save']);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n,ledgerCount);
+  assert.equal((await call('/api/me',alexey)).data.preferences.publication_prompt.needs_choice,true);
+});

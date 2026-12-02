@@ -1683,6 +1683,7 @@ async function init() {
   $("user-close").onclick = () => $("user-dialog").classList.add("hidden");
   $("user-dialog").addEventListener("click", (e) => e.target === e.currentTarget && e.target.classList.add("hidden"));
   if (me.is_admin) {
+    initPolicyAdmin();
     $("admin").classList.remove("hidden");
     $("dash").classList.remove("hidden");
     document.querySelectorAll("#dash-period button").forEach((b) => (b.onclick = () => {
@@ -1712,6 +1713,106 @@ async function init() {
   $("nav").classList.remove("hidden");
   $("balance-chip").classList.remove("hidden");
   openTab(startTab());
+  showPublicationPrompt(me.preferences?.publication_prompt);
+}
+
+function showPublicationPrompt(prompt) {
+  if (!prompt?.needs_choice || document.getElementById("publication-dialog")) return;
+  const previousFocus = document.activeElement;
+  const overlay = document.createElement("div");
+  overlay.id = "publication-dialog";
+  overlay.className = "overlay publication-overlay";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-labelledby", "publication-title");
+  overlay.innerHTML = `<section class="publication-card">
+    <button class="publication-close" type="button" aria-label="Закрыть без изменения настроек" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+    <div class="publication-eyebrow">Настройки публичности</div>
+    <h2 id="publication-title" tabindex="-1">Показывать ваш профиль и аватар?</h2>
+    <p class="publication-description muted small"></p>
+    <label class="check-row"><input class="publication-profile" type="checkbox"><span>Открывать мою карточку профиля другим участникам</span></label>
+    <label class="check-row"><input class="publication-avatar" type="checkbox"><span>Показывать мой аватар Telegram</span></label>
+    <p class="publication-pending muted small"></p>
+    <details class="publication-policy"><summary>Условия публикации и политика данных</summary><p class="small"></p></details>
+    <p class="publication-countdown muted small" role="status" aria-live="off"></p>
+    <div class="publication-message msg hidden" role="alert"></div>
+    <button class="publication-save btn wide" type="button">Сохранить выбор</button>
+  </section>`;
+  document.body.append(overlay);
+  const hadDialogOpen = document.body.classList.contains("dialog-open");
+  document.body.classList.add("dialog-open");
+  const find = (selector) => overlay.querySelector(selector);
+  const profile = find(".publication-profile"), avatar = find(".publication-avatar");
+  const close = find(".publication-close"), save = find(".publication-save");
+  const countdown = find(".publication-countdown");
+  find(".publication-description").textContent = prompt.text;
+  profile.checked = true;
+  avatar.checked = true;
+  const syncAvatar = () => { avatar.disabled = !profile.checked; if (!profile.checked) avatar.checked = false; };
+  profile.onchange = syncAvatar;
+  syncAvatar();
+  find(".publication-pending").textContent = prompt.pending_policy
+    ? "Сейчас сохраняем только ваш выбор. Публикация ещё не включится: после появления политики данных попросим подтвердить её условия."
+    : "Выбор добровольный. Изменить его можно в профиле в разделе «Приватность и уведомления».";
+  find(".publication-policy").hidden = !prompt.policy;
+  if (prompt.policy) {
+    const p = prompt.policy;
+    find(".publication-policy p").textContent = [
+      `Версия: ${p.version}`, p.operator, p.operator_address, p.contacts,
+      p.publication_consent, p.avatar_consent, p.policy_text,
+      `Данные: ${p.personal_data}`, `Цели: ${p.purposes}`, `Действия: ${p.operations}`,
+      `Основания: ${p.legal_bases}`, `Сроки: ${p.retention}`,
+      `Сервисы: ${(p.services || []).map((s) => `${s.name} — ${s.purpose} (${s.countries.join(", ")})`).join("; ")}`,
+      p.cross_border_basis, p.age_requirements, p.rights, p.withdrawal,
+    ].join("\n\n");
+  }
+  const opened = performance.now();
+  let busy = false;
+  const tick = () => {
+    const seconds = Math.max(0, Math.ceil((5000 - (performance.now() - opened)) / 1000));
+    close.disabled = seconds > 0 || busy;
+    countdown.textContent = seconds ? `Можно закрыть без выбора через ${seconds} сек.` : "Можно закрыть крестиком справа, ничего не включая.";
+  };
+  tick();
+  const timer = setInterval(tick, 250);
+  const finish = () => {
+    clearInterval(timer);
+    document.removeEventListener("keydown", onKey, true);
+    overlay.remove();
+    if (!hadDialogOpen) document.body.classList.remove("dialog-open");
+    if (previousFocus?.isConnected) previousFocus.focus();
+  };
+  const submit = async (dismissed) => {
+    if (busy || (dismissed && performance.now() - opened < 5000)) return;
+    busy = true; save.disabled = true; tick();
+    try {
+      const prefs = await api("/api/publication-choice", { method: "POST", body: JSON.stringify({
+        notice_version: prompt.version, dismissed,
+        public_profile: dismissed ? false : profile.checked,
+        public_avatar: dismissed ? false : avatar.checked,
+        confirm_consent: !dismissed,
+      }) });
+      me.preferences = prefs;
+      finish();
+      loadPrivacy();
+    } catch (e) {
+      showMsg(find(".publication-message"), e.message, false);
+      busy = false; save.disabled = false; tick();
+    }
+  };
+  const onKey = (event) => {
+    if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); if (!close.disabled) submit(true); }
+    if (event.key === "Tab") {
+      const focusable = [...overlay.querySelectorAll("button:not(:disabled),input:not(:disabled),summary")].filter((el) => !el.closest("[hidden]"));
+      const first = focusable[0], last = focusable.at(-1);
+      if (event.shiftKey && (document.activeElement === first || !focusable.includes(document.activeElement))) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !focusable.includes(document.activeElement))) { event.preventDefault(); first.focus(); }
+    }
+  };
+  document.addEventListener("keydown", onKey, true);
+  close.onclick = () => submit(true);
+  save.onclick = () => submit(false);
+  find("h2").focus();
 }
 
 function renderProcessingConsent(policy) {
@@ -2149,3 +2250,134 @@ setInterval(() => {
     updatePayout();
   }
 }, 1000);
+
+// Policy drafts are available only through the server-authorized admin API.
+const POLICY_FIELDS = [
+  ["Оператор и контакты", [
+    ["operator", "Оператор: наименование или ФИО"], ["operator_address", "Адрес оператора"], ["contacts", "Контакты для обращений"],
+  ]],
+  ["Обработка и хранение", [
+    ["purposes", "Цели обработки"], ["personal_data", "Состав персональных данных"], ["operations", "Действия с данными"],
+    ["legal_bases", "Правовые основания обработки и публикации"], ["processing_basis", "Основание основной обработки", "select"],
+    ["processing_legal_reference", "Обоснование выбранного основания: документ и положения"], ["retention", "Сроки хранения и порядок удаления"],
+    ["cross_border_basis", "Основания трансграничной передачи"], ["age_requirements", "Возраст участников и условия для несовершеннолетних"],
+  ]],
+  ["Права и согласия", [
+    ["rights", "Права, исправление и удаление данных, порядок обращений"], ["withdrawal", "Как отозвать согласие и последствия отзыва"],
+    ["processing_consent", "Текст согласия на обработку"], ["publication_consent", "Текст выбора публичности профиля"],
+    ["avatar_consent", "Текст согласия на показ аватара"], ["marketing_consent", "Отдельный текст согласия на рекламу"],
+  ]],
+  ["Текст для участников", [["policy_text", "Полный текст политики обработки данных"]]],
+];
+let policyAdminItems = [], policyAdminSelected = null, policyAdminBase = {}, policyAdminLoaded = false, policyAdminBusy = false;
+const policyControls = () => [...$("policy-admin-form").querySelectorAll("input,textarea,select,button")];
+function policyField(key, title, type = "textarea", value = "") {
+  const label = document.createElement("label"), name = document.createElement("span");
+  name.textContent = title;
+  const input = document.createElement(type === "select" ? "select" : type === "input" ? "input" : "textarea");
+  input.className = "input"; input.required = true; input.dataset.policyField = key;
+  if (type === "select") {
+    for (const [v, text] of [["", "Выберите основание"], ["consent", "Согласие"], ["contract", "Договор"], ["statutory", "Законодательное основание"]]) {
+      const option = document.createElement("option"); option.value = v; option.textContent = text; input.append(option);
+    }
+  } else if (type === "textarea") input.rows = key === "policy_text" ? 9 : 3;
+  input.value = typeof value === "string" ? value : "";
+  label.append(name, input);
+  return label;
+}
+function addPolicyService(service = {}) {
+  const card = document.createElement("div"); card.className = "policy-service";
+  card.append(policyField("name", "Сервис", "input", service.name), policyField("purpose", "Назначение", "input", service.purpose), policyField("countries", "Страны хранения и передачи, через запятую", "input", (service.countries || []).join(", ")));
+  const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn ghost"; remove.textContent = "Удалить сервис";
+  remove.onclick = () => { card.remove(); $("policy-admin-publication").classList.add("hidden"); };
+  card.append(remove); $("policy-service-list").append(card);
+}
+function renderPolicyEditor(item = null, copy = false) {
+  policyAdminSelected = copy ? null : item;
+  const locked = !copy && item?.published_at != null, p = item?.policy || {};
+  policyAdminBase = p;
+  $("policy-admin-key").value = copy ? (item.version.slice(0, 55) + "-next") : item?.version || "";
+  $("policy-admin-key").readOnly = Boolean(item && !copy);
+  $("policy-admin-fields").replaceChildren();
+  for (const [title, fields] of POLICY_FIELDS) {
+    const group = document.createElement("details"), summary = document.createElement("summary");
+    group.className = "disclosure policy-field-group"; group.open = title === "Оператор и контакты"; summary.textContent = title; group.append(summary);
+    for (const [key, label, type] of fields) group.append(policyField(key, label, type, p[key]));
+    $("policy-admin-fields").append(group);
+  }
+  $("policy-service-list").replaceChildren();
+  for (const service of p.services || [{name:"Cloudflare Workers / D1",purpose:"Сервер и база приложения",countries:[]},{name:"Telegram",purpose:"Авторизация, бот и медиа",countries:[]}]) addPolicyService(service);
+  $("policy-admin-reviewed").checked = !copy && Boolean(p.legal_review_confirmed);
+  for (const input of policyControls()) input.disabled = locked;
+  $("policy-admin-status").textContent = locked ? `Опубликована ${formatDate(item.published_at)}. Для изменений создайте новую версию.` : "Черновик. До публикации участники его не увидят. Все поля нужны для публикации; черновик можно сохранить незаполненным.";
+  $("policy-admin-publication").classList.add("hidden");
+}
+async function loadPolicyAdmin(version = null) {
+  const data = await api("/api/admin/policy");
+  policyAdminItems = data.items;
+  const select = $("policy-admin-version"); select.replaceChildren();
+  const blank = document.createElement("option"); blank.value = ""; blank.textContent = "Новый черновик"; select.append(blank);
+  for (const item of data.items) {
+    const option = document.createElement("option"); option.value = item.version; option.textContent = item.version + (item.published_at != null ? " · Опубликована" : " · Черновик"); select.append(option);
+  }
+  const selected = data.items.find((i) => i.version === version) || (version === null ? data.items[0] : null);
+  select.value = selected?.version || "";
+  renderPolicyEditor(selected); policyAdminLoaded = true;
+}
+function readPolicyEditor() {
+  const policy = {...policyAdminBase};
+  for (const input of $("policy-admin-fields").querySelectorAll("[data-policy-field]")) policy[input.dataset.policyField] = input.value.trim();
+  policy.services = [...$("policy-service-list").children].map((row) => {
+    const value = (key) => row.querySelector(`[data-policy-field="${key}"]`).value.trim();
+    return {name:value("name"),purpose:value("purpose"),countries:value("countries").split(",").map((s) => s.trim()).filter(Boolean)};
+  });
+  policy.legal_review_confirmed = $("policy-admin-reviewed").checked;
+  return {version:$("policy-admin-key").value.trim(),policy};
+}
+function checkPolicyEditor() {
+  for (const group of $("policy-admin-fields").querySelectorAll("details")) group.open = true;
+  if (!$("policy-admin-form").reportValidity()) return false;
+  if (!readPolicyEditor().policy.services.length) { showMsg($("policy-admin-message"), "Укажите внешние сервисы и страны хранения и передачи.", false); return false; }
+  if (!$("policy-admin-reviewed").checked) { showMsg($("policy-admin-message"), "Перед публикацией подтвердите проверку и утверждение политики.", false); $("policy-admin-reviewed").focus(); return false; }
+  return true;
+}
+async function savePolicyAdmin(publish) {
+  if (policyAdminBusy || (publish && !checkPolicyEditor())) return;
+  if (!$("policy-admin-key").reportValidity()) return;
+  policyAdminBusy = true;
+  for (const button of $("policy-admin").querySelectorAll("button")) button.disabled = true;
+  try {
+    const body = {...readPolicyEditor(),publish};
+    await api("/api/admin/policy", {method:"PUT",body:JSON.stringify(body)});
+    await loadPolicyAdmin(body.version);
+    showMsg($("policy-admin-message"), publish ? "Политика опубликована. Участники увидят новую версию и отдельный запрос подтверждения публичности." : "Черновик сохранён. Участникам он не виден.", true);
+    loadAudit();
+    if (publish) await loadPrivacy();
+  } catch (e) { showMsg($("policy-admin-message"),e.message,false); }
+  finally {
+    policyAdminBusy = false;
+    for (const button of $("policy-admin").querySelectorAll("button")) button.disabled = false;
+    if (policyAdminSelected?.published_at != null) for (const input of policyControls()) input.disabled = true;
+  }
+}
+function initPolicyAdmin() {
+  const panel = $("policy-admin"); if (!panel) return;
+  panel.classList.remove("hidden");
+  panel.addEventListener("toggle", async () => {
+    if (!panel.open || policyAdminLoaded) return;
+    try { await loadPolicyAdmin(); } catch (e) { showMsg($("policy-admin-message"),e.message,false); }
+  });
+  $("policy-admin-version").onchange = () => renderPolicyEditor(policyAdminItems.find((i) => i.version === $("policy-admin-version").value));
+  $("policy-admin-new").onclick = () => { const item = policyAdminSelected || {version:$("policy-admin-key").value || "v1",policy:readPolicyEditor().policy}; renderPolicyEditor(item,true); $("policy-admin-version").value = ""; $("policy-admin-key").focus(); };
+  $("policy-service-add").onclick = () => addPolicyService();
+  $("policy-admin-save").onclick = () => savePolicyAdmin(false);
+  $("policy-admin-form").addEventListener("input", () => $("policy-admin-publication").classList.add("hidden"));
+  $("policy-admin-form").onsubmit = (event) => {
+    event.preventDefault(); if (!checkPolicyEditor()) return;
+    const {policy} = readPolicyEditor();
+    $("policy-admin-preview-text").textContent = POLICY_FIELDS.flatMap(([, fields]) => fields.map(([key,title]) => `${title}\n${policy[key]}`)).join("\n\n") + "\n\nВнешние сервисы\n" + policy.services.map((s) => `${s.name}: ${s.purpose}. Страны: ${s.countries.join(", ")}`).join("\n");
+    $("policy-admin-publication").classList.remove("hidden");
+    $("policy-admin-publication").scrollIntoView({block:"start",behavior:"smooth"});
+  };
+  $("policy-admin-publish").onclick = () => savePolicyAdmin(true);
+}

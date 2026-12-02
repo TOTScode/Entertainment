@@ -33,11 +33,12 @@ export function validatePolicy(p) {
     !p.services.length ||
     p.services.some(
       (s) =>
-        !s.name ||
-        !s.purpose ||
+        !s ||
+        typeof s.name !== "string" || !s.name.trim() ||
+        typeof s.purpose !== "string" || !s.purpose.trim() ||
         !Array.isArray(s.countries) ||
         !s.countries.length ||
-        s.countries.some((c) => !String(c).trim()),
+        s.countries.some((c) => typeof c !== "string" || !c.trim()),
     ) ||
     p.legal_review_confirmed !== true ||
     !["consent", "contract", "statutory"].includes(p.processing_basis) ||

@@ -179,6 +179,21 @@
         <h3 class="mt">Действия администраторов</h3>
         <ul id="admin-audit" class="list"><li class="muted">Пока пусто</li></ul>
       </details>
+      <details id="policy-admin" class="card disclosure admin-zone hidden">
+        <summary>Политика обработки данных</summary>
+        <p class="muted small">Заполните реальные сведения об операторе и обработке данных. Черновики видны только администраторам. Опубликованная версия доступна участникам; изменения оформляются новой версией.</p>
+        <div class="policy-admin-toolbar"><label>Версия<select id="policy-admin-version" class="input"><option value="">Новый черновик</option></select></label><button id="policy-admin-new" class="btn ghost" type="button">Создать новую версию</button></div>
+        <p id="policy-admin-status" class="muted small" role="status"></p>
+        <form id="policy-admin-form" novalidate>
+          <label for="policy-admin-key">Номер версии</label><input id="policy-admin-key" class="input" maxlength="60" pattern="[a-zA-Z0-9._-]{1,60}" placeholder="Например, 2026-12-v1" required>
+          <div id="policy-admin-fields"></div>
+          <fieldset id="policy-admin-services"><legend>Внешние сервисы и страны</legend><p class="muted small">Укажите подтверждённые страны хранения и передачи, а не только страну регистрации поставщика.</p><div id="policy-service-list"></div><button id="policy-service-add" class="btn ghost" type="button">Добавить сервис</button></fieldset>
+          <label class="check-row"><input id="policy-admin-reviewed" type="checkbox"><span>Политика прошла правовую проверку и утверждена для публикации</span></label>
+          <div class="policy-admin-actions"><button id="policy-admin-save" class="btn ghost" type="button">Сохранить черновик</button><button id="policy-admin-preview" class="btn" type="submit">Проверить и опубликовать</button></div>
+        </form>
+        <div id="policy-admin-message" class="msg hidden"></div>
+        <section id="policy-admin-publication" class="hidden"><h3>Предпросмотр публикации</h3><p class="muted small">Этот текст станет доступен участникам. После публикации потребуется новое подтверждение публичности. Уже опубликованную версию изменить нельзя.</p><div id="policy-admin-preview-text" class="policy-content"></div><button id="policy-admin-publish" class="btn wide" type="button">Опубликовать эту версию</button></section>
+      </details>
     </section>
   </main>
 

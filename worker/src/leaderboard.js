@@ -18,7 +18,7 @@ export function periodStart(period, ts) {
 const publicName = (u) => u.nickname || "Участник " + u.id;
 export async function leaderboard(
   db,
-  { userId, seasonId = null, limit = 100, ts = Math.floor(Date.now() / 1000) },
+  { userId, admin = false, seasonId = null, limit = 100, ts = Math.floor(Date.now() / 1000) },
 ) {
   const current = competitionSeason(ts);
   let s = current;
@@ -48,7 +48,7 @@ export async function leaderboard(
   const row = (u) => ({
     id: u.id,
     name: publicName(u),
-    photo_url: u.public_profile && u.public_avatar ? u.photo_url : null,
+    photo_url: admin || (u.public_profile && u.public_avatar) ? u.photo_url : null,
     ...(stats.get(u.id) || emptyStats()),
     qualified: locked
       ? admissions.get(u.id) || false
@@ -59,7 +59,7 @@ export async function leaderboard(
   });
   const rows = rankParticipants(
     users.results
-      .filter((u) => ts >= FIRST_SEASON_START && u.blocked_at == null && (!archived || u.created_at < s.ends_at))
+      .filter((u) => (admin || (ts >= FIRST_SEASON_START && u.blocked_at == null)) && (!archived || u.created_at < s.ends_at))
       .map(row),
   );
   return {

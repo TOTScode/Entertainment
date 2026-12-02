@@ -29,6 +29,7 @@ import {
   ownSeasonSummary,
 } from "./seasons.js";
 import { myFinals, tiebreak } from "./finals.js";
+import { publicationPrompt, savePublicationChoice } from "./publication.js";
 import {
   activePolicy,
   preferences,
@@ -70,7 +71,7 @@ async function handleApi(request, env, path) {
   const tgUser = await validateInitData(request.headers.get("X-Telegram-Init-Data"), botToken);
   if (!tgUser) return json({ error: "Откройте приложение из Telegram" }, 401);
 
-  const protectedAction = (request.method!=="GET" && !["/api/requests","/api/consents"].includes(path)) || path==="/api/quiz" || path.startsWith("/api/quiz/") || path==="/api/matches" || path.startsWith("/api/matches/");
+  const protectedAction = (request.method!=="GET" && !["/api/requests","/api/consents","/api/publication-choice"].includes(path)) || path==="/api/quiz" || path.startsWith("/api/quiz/") || path==="/api/matches" || path.startsWith("/api/matches/");
   if(protectedAction && !isAdmin(env,tgUser.id)) {
     const moderation=await env.DB.prepare("SELECT blocked_at FROM users WHERE id=?").bind(tgUser.id).first();
     if(moderation?.blocked_at!=null)return json({error:"Аккаунт заблокирован. Вы можете посмотреть свою историю и обратиться через профиль.",code:"account_blocked"},403);
@@ -88,7 +89,7 @@ async function handleApi(request, env, path) {
       ),
     );
   if (
-    !["/api/requests", "/api/preferences"].includes(path) &&
+    !["/api/requests", "/api/preferences", "/api/publication-choice"].includes(path) &&
     !path.startsWith("/api/admin/") &&
     !(await processingConsent(env.DB, tgUser.id, policy))
   )
@@ -109,6 +110,7 @@ async function handleApi(request, env, path) {
         public_avatar: Boolean(user.public_avatar),
         marketing_opt_in: Boolean(user.marketing_opt_in),
         marketing_opt_out: Boolean(user.marketing_opt_out),
+        publication_prompt: await publicationPrompt(env.DB, user.id, policy),
       },
     });
   }
@@ -133,7 +135,7 @@ async function handleApi(request, env, path) {
 
   const params = new URL(request.url).searchParams;
   if (path === "/api/leaderboard" && request.method === "GET") {
-    return json(await leaderboard(env.DB, { seasonId: params.get("season"), userId: user.id, ts: now }));
+    return json(await leaderboard(env.DB, { seasonId: params.get("season"), userId: user.id, admin: isAdmin(env, user.id), ts: now }));
   }
 
   // Публичный профиль другого участника: без истории операций
@@ -164,6 +166,8 @@ async function handleApi(request, env, path) {
     if (request.method === "PUT")
       return json(await savePreferences(env.DB, user.id, await request.json().catch(() => ({})), now));
   }
+  if (path === "/api/publication-choice" && request.method === "POST")
+    return json(await savePublicationChoice(env.DB, user.id, await request.json().catch(() => ({})), now));
   if (path === "/api/requests") {
     if (request.method === "POST")
       return json(await createRequest(env.DB, user.id, await request.json().catch(() => ({})), now), 201);
