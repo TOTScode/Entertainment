@@ -35,3 +35,23 @@ test('empty queue uses the existing midnight schedule and configured interval',(
  assert.equal(rows[1].starts_at,rows[0].ends_at);
  assert.equal(rows[1].ends_at-rows[1].starts_at,172800);
 });
+
+test('replacement preserves live quizzes, answers and queue times while versioning future questions',async()=>{
+ const db=createDb(),ts=Date.parse('2026-12-02T10:00:00+03:00')/1000;
+ const current=await createQuiz(db,1,{...payload[0],title:'Basic live'},ts);
+ const future=await createQuiz(db,1,{...payload[1],title:'Basic future'},ts);
+ const futureBefore=db.raw.prepare('SELECT * FROM quizzes WHERE id=?').get(future);
+ db.raw.exec("INSERT INTO users(id,first_name,created_at) VALUES(7,'test',0); INSERT INTO quiz_answers(user_id,question_id,opened_at) VALUES(7,1,1)");
+ const replacement=[{...payload[2],replace_title:'Basic live',title:'Hard live fallback'},{...payload[3],replace_title:'Basic future',title:'Hard future'}];
+ db.raw.exec(importStatements(replacement,1,ts+1).join('\n'));
+ const version=db.raw.prepare('SELECT version FROM quiz_questions WHERE quiz_id=?').get(future).version;
+ assert.equal(version,2);
+ db.raw.exec(importStatements(replacement,1,ts+1).join('\n'));
+ assert.equal(db.raw.prepare('SELECT version FROM quiz_questions WHERE quiz_id=?').get(future).version,version);
+ assert.equal(db.raw.prepare('SELECT title FROM quizzes WHERE id=?').get(current).title,'Basic live');
+ const after=db.raw.prepare('SELECT * FROM quizzes WHERE id=?').get(future);
+ assert.equal(after.title,'Hard future');assert.equal(after.starts_at,futureBefore.starts_at);assert.equal(after.ends_at,futureBefore.ends_at);
+ assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM quizzes').get().n,3);
+ assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM quiz_answers').get().n,1);
+ assert.equal(db.raw.prepare("SELECT COUNT(*) n FROM content_versions WHERE kind='question' AND target_id=(SELECT id FROM quiz_questions WHERE quiz_id=?)").get(future).n,2);
+});

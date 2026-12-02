@@ -14,6 +14,7 @@ if (!Number.isSafeInteger(adminId) || adminId <= 0) throw Error('ADMIN_IDS must 
 // Reuse production validation before any remote write.
 const local = createDb();
 for (const quiz of quizzes) await createQuiz(local, adminId, quiz, Math.floor(Date.now()/1000));
+for (const quiz of quizzes) if (quiz.replace_title != null && (typeof quiz.replace_title!=='string' || !quiz.replace_title.trim() || quiz.replace_title.length>120 || quiz.replace_title===quiz.title)) throw Error('Invalid replacement title');
 if (new Set(quizzes.map(q=>q.title)).size !== quizzes.length) throw Error('Duplicate import titles');
 const quote = v => "'" + String(v).replaceAll("'", "''") + "'";
 const run = args => {
@@ -43,6 +44,7 @@ try {
   run(['d1','execute','tots','--remote','--json','--file',file]);
   const result=query(`SELECT COUNT(DISTINCT z.id) quizzes,COUNT(q.id) questions,MIN(z.starts_at) first_start,MAX(z.ends_at) last_end FROM quizzes z JOIN quiz_questions q ON q.quiz_id=z.id WHERE z.title IN (${titles})`)[0];
   if(result.quizzes!==quizzes.length || result.questions!==quizzes.reduce((n,q)=>n+q.questions.length,0))throw Error('Import verification failed');
-  const summary=`Imported/verified ${result.quizzes} quizzes, ${result.questions} questions. First start: ${new Date(result.first_start*1000).toISOString()}. Queue end: ${new Date(result.last_end*1000).toISOString()}.`;
+  const futureBasic=query(`SELECT COUNT(*) count FROM quizzes WHERE title LIKE 'Футбольная база %' AND starts_at>${ts}`)[0].count;
+  const summary=`Imported/verified ${result.quizzes} quizzes, ${result.questions} questions. First start: ${new Date(result.first_start*1000).toISOString()}. Queue end: ${new Date(result.last_end*1000).toISOString()}. Remaining future basic quizzes: ${futureBasic}.`;
   console.log(summary);if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary+'\n');
 } finally {rmSync(dir,{recursive:true,force:true});}
