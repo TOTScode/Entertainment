@@ -1,8 +1,8 @@
 import { activePolicy, preferences, savePreferences } from "./privacy.js";
 import { SeasonError } from "./seasons.js";
 
-export const NOTICE_VERSION = "profile-avatar-v1";
-export const NOTICE_TEXT = "Разрешить другим участникам открывать мою карточку профиля со статистикой и статусом квалификации. Отдельно можно разрешить показ аватара Telegram. Баланс BIST, рискуемые суммы и начисления другим участникам не видны. Администраторы имеют доступ независимо от этих настроек. Ник и сезонная статистика остаются в общей таблице. Выбор можно изменить в профиле.";
+export const NOTICE_VERSION = "profile-name-avatar-v2";
+export const NOTICE_TEXT = "Разрешить показ моего имени Telegram в общей таблице и открытие карточки профиля со статистикой и статусом квалификации другим участникам. Аватар Telegram можно разрешить отдельно. Без разрешения на имя показывается ник приложения или подпись «Участник». Баланс BIST, рискуемые суммы и начисления другим участникам не видны. Администраторы видят имя, аватар и данные профиля независимо от этих настроек. Выбор можно изменить в профиле.";
 
 export async function publicationPrompt(db, id, policy = undefined) {
   if (policy === undefined) policy = await activePolicy(db);
@@ -34,6 +34,7 @@ export async function savePublicationChoice(db, id, body, now) {
     // A preference collected before publication is not consent to an unseen policy.
     await savePreferences(db, id, {
       public_profile: Boolean(policy && body.public_profile),
+      public_name: Boolean(policy && body.public_profile),
       public_avatar: Boolean(policy && body.public_avatar),
       policy_version: policy?.version,
       confirm_consent: body.confirm_consent === true,

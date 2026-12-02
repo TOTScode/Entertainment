@@ -7,6 +7,7 @@ export const AUDIT_QUERIES = [
     COALESCE(SUM(NULLIF(TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')),'') IS NOT NULL),0) AS telegram_name_present,
     COALESCE(SUM(public_profile=1),0) AS profiles_enabled,
     COALESCE(SUM(public_avatar=1),0) AS avatars_enabled,
+    COALESCE(SUM(public_name=1),0) AS names_enabled,
     COALESCE(SUM(public_avatar=1 AND public_profile=0),0) AS avatars_without_public_profile
     FROM users`],
   ['popup', `SELECT COUNT(*) AS recorded_submissions,COUNT(DISTINCT user_id) AS users_with_submission,
@@ -18,6 +19,7 @@ export const AUDIT_QUERIES = [
   ['consent', `SELECT
     (SELECT COUNT(*) FROM policy_documents WHERE published_at IS NOT NULL) AS published_policies,
     (SELECT COUNT(*) FROM users u WHERE public_profile=1 AND COALESCE((SELECT granted FROM privacy_events e WHERE e.user_id=u.id AND purpose='public_profile' ORDER BY id DESC LIMIT 1),0)<>1) AS profiles_without_recorded_grant,
+    (SELECT COUNT(*) FROM users u WHERE public_name=1 AND COALESCE((SELECT granted FROM privacy_events e WHERE e.user_id=u.id AND purpose='public_name' ORDER BY id DESC LIMIT 1),0)<>1) AS names_without_recorded_grant,
     (SELECT COUNT(*) FROM users u WHERE public_avatar=1 AND COALESCE((SELECT granted FROM privacy_events e WHERE e.user_id=u.id AND purpose='public_avatar' ORDER BY id DESC LIMIT 1),0)<>1) AS avatars_without_recorded_grant,
     (SELECT COUNT(*) FROM users u WHERE public_profile=1 AND EXISTS(SELECT 1 FROM publication_choices c WHERE c.user_id=u.id AND c.dismissed=0 AND c.public_profile=1 AND c.policy_version IS NOT NULL)) AS enabled_profiles_with_popup_confirmation,
     (SELECT COUNT(*) FROM privacy_events WHERE purpose IN ('public_profile','public_avatar') AND granted=1) AS recorded_publication_grants`],

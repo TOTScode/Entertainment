@@ -527,3 +527,34 @@ test('read-only aggregate audit distinguishes login, dismissal, pending save and
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n,before);
   assert.ok(Object.values(report).flatMap(Object.values).every(Number.isSafeInteger));
 });
+
+test('Telegram name is separately opt-in: old profile choice and popup dismissal do not grant it; avatar stays independent', async () => {
+  const admin={id:ADMIN,first_name:'Admin'}, player={...alexey,last_name:'Тестовый',photo_url:'https://example.invalid/avatar'}, viewer={id:8,first_name:'Viewer'};
+  for(const u of [admin,player,viewer])await call('/api/me',u);
+  env.DB.raw.prepare('UPDATE users SET public_profile=1,public_avatar=1 WHERE id=7').run();
+  const row=async who=>(await call('/api/leaderboard',who)).data.rows.find(r=>r.id===7);
+  assert.equal((await row(viewer)).name,'Участник 7');
+  assert.equal((await row(admin)).name,'Алексей Тестовый');
+  assert.equal(env.DB.raw.prepare('SELECT public_name FROM users WHERE id=7').get().public_name,0);
+  const policy={operator:'TEST OPERATOR',operator_address:'TEST ADDRESS',contacts:'test@example.invalid',policy_text:'TEST ONLY',purposes:'TEST',legal_bases:'TEST',retention:'TEST',rights:'TEST',personal_data:'TEST',operations:'TEST',withdrawal:'TEST',cross_border_basis:'TEST',age_requirements:'TEST',processing_basis:'contract',processing_legal_reference:'TEST',processing_consent:'TEST',publication_consent:'TEST',avatar_consent:'TEST',marketing_consent:'TEST',services:[{name:'TEST',purpose:'TEST',countries:['TEST']}],legal_review_confirmed:true};
+  assert.equal((await call('/api/admin/policy',admin,{method:'PUT',body:{version:'name-test-v1',policy,publish:true}})).status,200);
+  const prompt=(await call('/api/me',player)).data.preferences.publication_prompt;
+  assert.match(prompt.version,/^profile-name-avatar-v2:/);
+  assert.match(prompt.text,/имени Telegram/);
+  const choice={notice_version:prompt.version,public_profile:true,public_avatar:false,dismissed:false,confirm_consent:true};
+  await call('/api/publication-choice',player,{method:'POST',body:{...choice,dismissed:true}});
+  assert.equal((await row(viewer)).name,'Участник 7');
+  assert.equal((await call('/api/preferences',player,{method:'PUT',body:{public_name:true,policy_version:'name-test-v1',confirm_consent:false}})).status,400);
+  const granted=await call('/api/publication-choice',player,{method:'POST',body:choice});
+  assert.equal(granted.data.public_name,1);
+  assert.equal((await row(viewer)).name,'Алексей Тестовый');assert.equal((await row(viewer)).photo_url,null);
+  assert.equal((await call('/api/users/7',viewer)).data.name,'Алексей Тестовый');
+  assert.equal((await row(admin)).photo_url,'https://example.invalid/avatar');
+  assert.equal(env.DB.raw.prepare("SELECT granted FROM privacy_events WHERE user_id=7 AND purpose='public_name' ORDER BY id DESC LIMIT 1").get().granted,1);
+  await call('/api/preferences',player,{method:'PUT',body:{public_name:false}});
+  assert.equal((await row(viewer)).name,'Участник 7');
+  assert.equal((await call('/api/users/7',viewer)).data.name,'Участник 7');
+  assert.equal((await row(admin)).name,'Алексей Тестовый');
+  const {auditCounts}=await import('../../scripts/audit-publication.mjs');
+  assert.equal(auditCounts(env.DB.raw).consent.names_without_recorded_grant,0);
+});

@@ -96,14 +96,14 @@ export async function handleAdmin(request, env, admin, path, json) {
     if((action==="block"||action==="unblock")&&isAdmin(env,id))return json({error:"Нельзя блокировать администраторов"},409);
     if((action==="block")===(target.blocked_at!=null)&&action!=="hide_profile")return json({error:action==="block"?"Участник уже заблокирован":"Участник не заблокирован"},409);
     const blocked=action==="block"?ts:action==="unblock"?null:target.blocked_at;
-    const after={blocked_at:blocked,public_profile:action==="unblock"?Boolean(target.public_profile):false,public_avatar:action==="unblock"?Boolean(target.public_avatar):false};
+    const after={blocked_at:blocked,public_profile:action==="unblock"?Boolean(target.public_profile):false,public_name:action==="unblock"?Boolean(target.public_name):false,public_avatar:action==="unblock"?Boolean(target.public_avatar):false};
     const update=action==="unblock"
       ? db.prepare("UPDATE users SET blocked_at=NULL,blocked_by=NULL,block_reason=NULL WHERE id=?").bind(id)
       : action==="hide_profile"
-        ? db.prepare("UPDATE users SET public_profile=0,public_avatar=0 WHERE id=?").bind(id)
-        : db.prepare("UPDATE users SET blocked_at=?,blocked_by=?,block_reason=?,public_profile=0,public_avatar=0,marketing_opt_in=0 WHERE id=?").bind(ts,admin.id,reason,id);
+        ? db.prepare("UPDATE users SET public_profile=0,public_avatar=0,public_name=0 WHERE id=?").bind(id)
+        : db.prepare("UPDATE users SET blocked_at=?,blocked_by=?,block_reason=?,public_profile=0,public_avatar=0,public_name=0,marketing_opt_in=0 WHERE id=?").bind(ts,admin.id,reason,id);
     await db.batch([
-      db.prepare("INSERT INTO audit_log(admin_id,action,target_user_id,reason,before_data,after_data,created_at) SELECT ?,?,?,?,json_object('blocked_at',blocked_at,'public_profile',public_profile,'public_avatar',public_avatar),?,? FROM users WHERE id=?").bind(admin.id,"user_"+action,id,reason,JSON.stringify(after),ts,id),
+      db.prepare("INSERT INTO audit_log(admin_id,action,target_user_id,reason,before_data,after_data,created_at) SELECT ?,?,?,?,json_object('blocked_at',blocked_at,'public_profile',public_profile,'public_avatar',public_avatar,'public_name',public_name),?,? FROM users WHERE id=?").bind(admin.id,"user_"+action,id,reason,JSON.stringify(after),ts,id),
       update,
     ]);
     return json({user:publicUser(await getUser(db,id))});

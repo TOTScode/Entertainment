@@ -52,7 +52,7 @@ export function validatePolicy(p) {
 }
 export async function preferences(db, id) {
   return db
-    .prepare("SELECT public_profile,public_avatar,marketing_opt_in,marketing_opt_out FROM users WHERE id=?")
+    .prepare("SELECT public_profile,public_avatar,public_name,marketing_opt_in,marketing_opt_out FROM users WHERE id=?")
     .bind(id)
     .first();
 }
@@ -60,7 +60,7 @@ export async function savePreferences(db, id, body, now) {
   const old = await preferences(db, id);
   if (!old) throw new SeasonError("Пользователь не найден", 404);
   const policy = await activePolicy(db);
-  const keys = ["public_profile", "public_avatar", "marketing_opt_in"];
+  const keys = ["public_profile", "public_avatar", "public_name", "marketing_opt_in"];
   for (const k of [...keys, "marketing_opt_out"])
     if (k in body && typeof body[k] !== "boolean")
       throw new SeasonError("Настройки должны иметь значение true/false", 400);
@@ -74,12 +74,13 @@ export async function savePreferences(db, id, body, now) {
     "marketing_opt_out" in body ? Number(body.marketing_opt_out) : old.marketing_opt_out;
   if (next.marketing_opt_out) next.marketing_opt_in = 0;
   if (!next.public_profile) next.public_avatar = 0;
+  if (!next.public_profile) next.public_name = 0;
   await db.batch([
     db
       .prepare(
-        "UPDATE users SET public_profile=?,public_avatar=?,marketing_opt_in=?,marketing_opt_out=? WHERE id=?",
+        "UPDATE users SET public_profile=?,public_avatar=?,public_name=?,marketing_opt_in=?,marketing_opt_out=? WHERE id=?",
       )
-      .bind(next.public_profile, next.public_avatar, next.marketing_opt_in, next.marketing_opt_out, id),
+      .bind(next.public_profile, next.public_avatar, next.public_name, next.marketing_opt_in, next.marketing_opt_out, id),
     ...[...keys, "marketing_opt_out"]
       .filter((k) => next[k] !== old[k])
       .map((k) =>
@@ -139,9 +140,9 @@ export async function recordProcessingConsent(db, id, b, policy, now) {
   ];
   if (!b.granted) {
     statements.push(
-      db.prepare("UPDATE users SET public_profile=0,public_avatar=0,marketing_opt_in=0 WHERE id=?").bind(id),
+      db.prepare("UPDATE users SET public_profile=0,public_avatar=0,public_name=0,marketing_opt_in=0 WHERE id=?").bind(id),
     );
-    for (const purpose of ["public_profile", "public_avatar", "marketing_opt_in"])
+    for (const purpose of ["public_profile", "public_avatar", "public_name", "marketing_opt_in"])
       statements.push(
         db
           .prepare(

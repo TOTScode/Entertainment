@@ -107,6 +107,7 @@ async function handleApi(request, env, path) {
       stats: { earned: toBist(user.earned), spent: toBist(user.spent) },
       preferences: {
         public_profile: Boolean(user.public_profile),
+        public_name: Boolean(user.public_name),
         public_avatar: Boolean(user.public_avatar),
         marketing_opt_in: Boolean(user.marketing_opt_in),
         marketing_opt_out: Boolean(user.marketing_opt_out),

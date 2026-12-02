@@ -1730,7 +1730,7 @@ function showPublicationPrompt(prompt) {
     <div class="publication-eyebrow">Настройки публичности</div>
     <h2 id="publication-title" tabindex="-1">Показывать ваш профиль и аватар?</h2>
     <p class="publication-description muted small"></p>
-    <label class="check-row"><input class="publication-profile" type="checkbox"><span>Открывать мою карточку профиля другим участникам</span></label>
+    <label class="check-row"><input class="publication-profile" type="checkbox"><span>Показывать имя Telegram и открывать мой профиль</span></label>
     <label class="check-row"><input class="publication-avatar" type="checkbox"><span>Показывать мой аватар Telegram</span></label>
     <p class="publication-pending muted small"></p>
     <details class="publication-policy"><summary>Условия публикации и политика данных</summary><p class="small"></p></details>
@@ -2074,7 +2074,7 @@ async function loadPrivacy() {
     privacyPolicy = data.policy;
     const prefs = await api("/api/preferences");
     $("processing-withdraw").classList.toggle("hidden", privacyPolicy?.processing_basis !== "consent");
-    $("pref-profile").checked = Boolean(prefs.public_profile);
+    $("pref-profile").checked = Boolean(prefs.public_profile && prefs.public_name);
     $("pref-avatar").checked = Boolean(prefs.public_avatar);
     $("policy-content").textContent = privacyPolicy
       ? `${privacyPolicy.operator}\n${privacyPolicy.contacts}\n${privacyPolicy.policy_text}\nЦели: ${privacyPolicy.purposes}\nОснования: ${privacyPolicy.legal_bases}\nХранение: ${privacyPolicy.retention}\nСервисы и страны: ${privacyPolicy.services.map((s) => s.name + " — " + s.purpose + " (" + s.countries.join(", ") + ")").join("; ")}\nОбращения: ${privacyPolicy.rights}`
@@ -2145,6 +2145,7 @@ function initComplianceUI() {
     try {
       const values = {
         public_profile: $("pref-profile").checked,
+        public_name: $("pref-profile").checked,
         public_avatar: $("pref-avatar").checked,
         policy_version: privacyPolicy?.version,
         confirm_consent: true,
@@ -2264,7 +2265,7 @@ const POLICY_FIELDS = [
   ]],
   ["Права и согласия", [
     ["rights", "Права, исправление и удаление данных, порядок обращений"], ["withdrawal", "Как отозвать согласие и последствия отзыва"],
-    ["processing_consent", "Текст согласия на обработку"], ["publication_consent", "Текст выбора публичности профиля"],
+    ["processing_consent", "Текст согласия на обработку"], ["publication_consent", "Текст согласия на показ имени Telegram и публичность профиля"],
     ["avatar_consent", "Текст согласия на показ аватара"], ["marketing_consent", "Отдельный текст согласия на рекламу"],
   ]],
   ["Текст для участников", [["policy_text", "Полный текст политики обработки данных"]]],

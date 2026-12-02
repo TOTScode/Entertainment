@@ -8,13 +8,13 @@
   const firstStart=1796072400, firstEnd=1803848400;
   const pending=()=>now()<firstStart;
   let balance = 72;
-  let prefs={public_profile:false,public_avatar:false,marketing_opt_in:false,marketing_opt_out:false};const requests=[];
+  let prefs={public_profile:false,public_avatar:false,public_name:false,marketing_opt_in:false,marketing_opt_out:false};const requests=[];
   const policyDocuments=[];
   const activeDemoPolicy=()=>{const p=policyDocuments.filter(p=>p.published_at!=null).at(-1);return p?{...p.policy,version:p.version}:null;};
   const noticeKey='tots_demo_publication_'+(admin?'admin':'player');
   let noticeSeen='';
   try { noticeSeen=localStorage.getItem(noticeKey)||''; } catch {}
-  const publicationPrompt=()=>({version:'profile-avatar-v1:'+(activeDemoPolicy()?.version||'pending'),needs_choice:noticeSeen!==('profile-avatar-v1:'+(activeDemoPolicy()?.version||'pending')),pending_policy:!activeDemoPolicy(),policy:activeDemoPolicy(),text:'Профиль со статистикой и статусом квалификации можно открыть другим участникам. Показ аватара Telegram настраивается отдельно. Баланс и суммы видны только вам и администраторам. Ник и сезонная статистика остаются в общей таблице.'});
+  const publicationPrompt=()=>({version:'profile-name-avatar-v2:'+(activeDemoPolicy()?.version||'pending'),needs_choice:noticeSeen!==('profile-name-avatar-v2:'+(activeDemoPolicy()?.version||'pending')),pending_policy:!activeDemoPolicy(),policy:activeDemoPolicy(),text:'После подтверждения другим участникам видны ваше имя Telegram и профиль со статистикой и статусом квалификации. Показ аватара Telegram настраивается отдельно. Баланс и суммы видны только вам и администраторам. Ник и сезонная статистика остаются в общей таблице.'});
   const photo = params.get('avatar') === 'none' ? null : params.get('avatar') === 'broken' ? 'design/missing-avatar.png' : 'design/demo-avatar.svg';
   const profile = () => ({id:1,name:"Твой ник",username:"tots_player",registered_at:now()-86400*24,balance,is_admin:admin,is_new:false,photo_url:photo,preferences:{...prefs,publication_prompt:publicationPrompt()},stats:{earned:112,spent:40}});
   const settings={time_limit:20,attempts:1,every_days:1};
@@ -38,7 +38,7 @@
     // Never fall through to a real API, even when a demo handler is missing.
     if(!path.startsWith('/api/'))return response({error:'Недоступно в демонстрации'},404);
     if(path==='/api/me')return response(profile());
-    if(path==='/api/publication-choice'){const b=JSON.parse(options.body);noticeSeen=publicationPrompt().version;if(activeDemoPolicy()&&!b.dismissed)prefs={...prefs,public_profile:b.public_profile,public_avatar:b.public_avatar};try{localStorage.setItem(noticeKey,noticeSeen);}catch{}return response({...prefs,publication_prompt:publicationPrompt()});}
+    if(path==='/api/publication-choice'){const b=JSON.parse(options.body);noticeSeen=publicationPrompt().version;if(activeDemoPolicy()&&!b.dismissed)prefs={...prefs,public_profile:b.public_profile,public_name:b.public_profile,public_avatar:b.public_avatar};try{localStorage.setItem(noticeKey,noticeSeen);}catch{}return response({...prefs,publication_prompt:publicationPrompt()});}
     if(path.startsWith('/api/admin/')&&!admin)return response({error:'Нет доступа'},403);
     if(path==='/api/admin/policy'){
       if(options.method==='PUT'){const b=JSON.parse(options.body),old=policyDocuments.find(p=>p.version===b.version);if(old?.published_at!=null)return response({error:'Опубликованную версию нельзя менять'},409);if(b.publish&&!b.policy.legal_review_confirmed)return response({error:'Подтвердите проверку политики'},400);const item={version:b.version,policy:b.policy,published_at:b.publish?now():null,published_by:b.publish?1:null};if(old)Object.assign(old,item);else policyDocuments.push(item);return response({ok:true});}
@@ -57,7 +57,7 @@
     if(path==='/api/season')return response({season:{id:'2026-winter',name:'Зима 2026–2027',label:'Зима 26/27',starts_at:firstStart,ends_at:firstEnd,cutoff:firstEnd-604800,pending_start:pending(),activation_pending:true},qualified:!pending()&&balance>=100,threshold:100,frozen:false,rules:null,seasons:[{id:'2026-winter',label:'Зима 26/27'}]});
     if(path==='/api/finals')return response({items:[]});
     if(path==='/api/policy')return response({policy:activeDemoPolicy()});
-    if(path==='/api/preferences'){if(options.method==='PUT'){const b=JSON.parse(options.body);if(b.public_profile||b.public_avatar||b.marketing_opt_in)return response({error:'Публикация политики ожидает утверждения'},400);prefs={public_profile:false,public_avatar:false,marketing_opt_in:false,marketing_opt_out:Boolean(b.marketing_opt_out)};}return response(prefs);}
+    if(path==='/api/preferences'){if(options.method==='PUT'){const b=JSON.parse(options.body);if(b.public_profile||b.public_avatar||b.marketing_opt_in)return response({error:'Публикация политики ожидает утверждения'},400);prefs={public_profile:false,public_avatar:false,public_name:false,marketing_opt_in:false,marketing_opt_out:Boolean(b.marketing_opt_out)};}return response(prefs);}
     if(path==='/api/requests'){if(options.method==='POST'){const b=JSON.parse(options.body);if(!b.message?.trim())return response({error:'Опишите обращение'},400);const r={...b,id:requests.length+1,status:'open'};requests.unshift(r);return response(r,201);}return response({items:requests});}
     if(state==='loading'&&!path.startsWith('/api/admin/'))return new Promise(()=>{});
     if(state==='error'&&!path.startsWith('/api/admin/'))return response({error:'Демонстрация ошибки сети. Попробуйте ещё раз.'},503);
