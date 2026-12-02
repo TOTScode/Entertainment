@@ -491,3 +491,39 @@ test('all configured administrators are excluded before ranking and counting, wh
   assert.equal((await call('/api/history',secondAdmin)).data.items.length,1);
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n,ledgerCount);
 });
+
+test('administrator table uses Telegram display names without publishing those names to other players', async () => {
+  const admin={id:ADMIN,first_name:'Admin'};
+  await call('/api/me',admin);
+  await call('/api/me',{...alexey,last_name:'Тестовый',photo_url:'https://example.invalid/avatar'});
+  const publicRow=(await call('/api/leaderboard', {id:8,first_name:'Other'})).data.rows.find(r=>r.id===alexey.id);
+  assert.equal(publicRow.name,'Участник 7');assert.equal(publicRow.photo_url,null);
+  const adminRow=(await call('/api/leaderboard',admin)).data.rows.find(r=>r.id===alexey.id);
+  assert.equal(adminRow.name,'Алексей Тестовый');assert.equal(adminRow.photo_url,'https://example.invalid/avatar');
+  assert.equal(adminRow.profile_public,false);
+  assert.equal(env.DB.raw.prepare('SELECT public_profile+public_avatar AS enabled FROM users WHERE id=7').get().enabled,0);
+});
+
+test('read-only aggregate audit distinguishes login, dismissal, pending save and unexplained enabled flags', async () => {
+  const {auditCounts}=await import('../../scripts/audit-publication.mjs');
+  const first=(await call('/api/me',alexey)).data;
+  await call('/api/me',alexey);
+  let report=auditCounts(env.DB.raw);
+  assert.equal(report.popup.recorded_submissions,0);
+  assert.equal(report.accounts.profiles_enabled,0);assert.equal(report.accounts.avatars_enabled,0);
+  const body={notice_version:first.preferences.publication_prompt.version,public_profile:false,public_avatar:false,dismissed:true};
+  await call('/api/publication-choice',alexey,{method:'POST',body});
+  await call('/api/publication-choice',alexey,{method:'POST',body:{...body,public_profile:true,public_avatar:true,dismissed:false,confirm_consent:true}});
+  report=auditCounts(env.DB.raw);
+  assert.equal(report.popup.closed_without_saving,1);assert.equal(report.popup.save_button_submissions,1);
+  assert.equal(report.popup.pending_policy_submissions,1);assert.equal(report.popup.published_policy_submissions,0);
+  assert.equal(report.accounts.profiles_enabled,0);assert.equal(report.accounts.avatars_enabled,0);
+  assert.equal(report.consent.recorded_publication_grants,0);
+  const before=env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n;
+  env.DB.raw.prepare('UPDATE users SET public_profile=1,public_avatar=1 WHERE id=7').run();
+  report=auditCounts(env.DB.raw);
+  assert.equal(report.consent.profiles_without_recorded_grant,1);
+  assert.equal(report.consent.avatars_without_recorded_grant,1);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM transactions').get().n,before);
+  assert.ok(Object.values(report).flatMap(Object.values).every(Number.isSafeInteger));
+});

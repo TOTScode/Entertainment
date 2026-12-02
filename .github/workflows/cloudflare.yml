@@ -100,6 +100,10 @@ jobs:
           rm -rf dist
           cp -r webapp dist
 
+      - name: Verify profile publication choices
+        if: steps.secrets.outputs.ready == 'true'
+        run: node scripts/audit-publication.mjs
+
       - name: Deploy worker
         id: deploy
         if: steps.secrets.outputs.ready == 'true'
