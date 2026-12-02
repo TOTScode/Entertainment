@@ -1,0 +1,27 @@
+name: Import quiz queue
+on:
+  workflow_dispatch:
+    inputs:
+      payload:
+        description: 'JSON array of quizzes (title, reward, questions with text, answers, source)'
+        required: true
+        type: string
+concurrency:
+  group: cloudflare
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ADMIN_IDS: ${{ vars.ADMIN_IDS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate and append quizzes
+        run: node scripts/import-quiz-queue.mjs
