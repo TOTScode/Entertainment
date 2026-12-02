@@ -10,6 +10,7 @@ export const AUDIT_QUERIES = [
     COALESCE(SUM(public_name=1),0) AS names_enabled,
     COALESCE(SUM(public_avatar=1 AND public_profile=0),0) AS avatars_without_public_profile
     FROM users`],
+  ['views', `SELECT COUNT(*) AS users_with_view_receipt FROM publication_prompt_seen`],
   ['popup', `SELECT COUNT(*) AS recorded_submissions,COUNT(DISTINCT user_id) AS users_with_submission,
     COALESCE(SUM(dismissed=1),0) AS closed_without_saving,
     COALESCE(SUM(dismissed=0),0) AS save_button_submissions,

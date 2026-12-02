@@ -1718,6 +1718,18 @@ async function init() {
 
 function showPublicationPrompt(prompt) {
   if (!prompt?.needs_choice || document.getElementById("publication-dialog")) return;
+  if (document.hidden) {
+    const whenVisible = () => {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", whenVisible);
+      showPublicationPrompt(prompt);
+    };
+    document.addEventListener("visibilitychange", whenVisible);
+    return;
+  }
+  const seenKey = "tots_publication_seen:" + me.id;
+  const recordView = () => api("/api/publication-seen", {method:"POST",body:JSON.stringify({notice_version:prompt.version})}).catch(() => {});
+  try { if (localStorage.getItem(seenKey) === "1") { recordView(); return; } } catch {}
   const previousFocus = document.activeElement;
   const overlay = document.createElement("div");
   overlay.id = "publication-dialog";
@@ -1739,6 +1751,11 @@ function showPublicationPrompt(prompt) {
     <button class="publication-save btn wide" type="button">Сохранить выбор</button>
   </section>`;
   document.body.append(overlay);
+  requestAnimationFrame(() => {
+    if (!overlay.isConnected) return;
+    try { localStorage.setItem(seenKey,"1"); } catch {}
+    recordView();
+  });
   const hadDialogOpen = document.body.classList.contains("dialog-open");
   document.body.classList.add("dialog-open");
   const find = (selector) => overlay.querySelector(selector);
@@ -1752,7 +1769,7 @@ function showPublicationPrompt(prompt) {
   profile.onchange = syncAvatar;
   syncAvatar();
   find(".publication-pending").textContent = prompt.pending_policy
-    ? "Сейчас сохраняем только ваш выбор. Публикация ещё не включится: после появления политики данных попросим подтвердить её условия."
+    ? "Сейчас сохраняем только ваш выбор. Публикация ещё не включится. После появления политики данных вы сможете прочитать её и подтвердить выбор в профиле."
     : "Выбор добровольный. Изменить его можно в профиле в разделе «Приватность и уведомления».";
   find(".publication-policy").hidden = !prompt.policy;
   if (prompt.policy) {
@@ -2351,7 +2368,7 @@ async function savePolicyAdmin(publish) {
     const body = {...readPolicyEditor(),publish};
     await api("/api/admin/policy", {method:"PUT",body:JSON.stringify(body)});
     await loadPolicyAdmin(body.version);
-    showMsg($("policy-admin-message"), publish ? "Политика опубликована. Участники увидят новую версию и отдельный запрос подтверждения публичности." : "Черновик сохранён. Участникам он не виден.", true);
+    showMsg($("policy-admin-message"), publish ? "Политика опубликована и доступна в профиле. Уведомление о публичности повторно не показывается; подтвердить или изменить выбор можно в профиле." : "Черновик сохранён. Участникам он не виден.", true);
     loadAudit();
     if (publish) await loadPrivacy();
   } catch (e) { showMsg($("policy-admin-message"),e.message,false); }

@@ -14,7 +14,7 @@
   const noticeKey='tots_demo_publication_'+(admin?'admin':'player');
   let noticeSeen='';
   try { noticeSeen=localStorage.getItem(noticeKey)||''; } catch {}
-  const publicationPrompt=()=>({version:'profile-name-avatar-v2:'+(activeDemoPolicy()?.version||'pending'),needs_choice:noticeSeen!==('profile-name-avatar-v2:'+(activeDemoPolicy()?.version||'pending')),pending_policy:!activeDemoPolicy(),policy:activeDemoPolicy(),text:'После подтверждения другим участникам видны ваше имя Telegram и профиль со статистикой и статусом квалификации. Показ аватара Telegram настраивается отдельно. Баланс и суммы видны только вам и администраторам. Ник и сезонная статистика остаются в общей таблице.'});
+  const publicationPrompt=()=>({version:'profile-name-avatar-v2:'+(activeDemoPolicy()?.version||'pending'),needs_choice:!noticeSeen,pending_policy:!activeDemoPolicy(),policy:activeDemoPolicy(),text:'После подтверждения другим участникам видны ваше имя Telegram и профиль со статистикой и статусом квалификации. Показ аватара Telegram настраивается отдельно. Баланс и суммы видны только вам и администраторам. Ник и сезонная статистика остаются в общей таблице.'});
   const photo = params.get('avatar') === 'none' ? null : params.get('avatar') === 'broken' ? 'design/missing-avatar.png' : 'design/demo-avatar.svg';
   const profile = () => ({id:1,name:"Твой ник",username:"tots_player",registered_at:now()-86400*24,balance,is_admin:admin,is_new:false,photo_url:photo,preferences:{...prefs,publication_prompt:publicationPrompt()},stats:{earned:112,spent:40}});
   const settings={time_limit:20,attempts:1,every_days:1};
@@ -38,6 +38,7 @@
     // Never fall through to a real API, even when a demo handler is missing.
     if(!path.startsWith('/api/'))return response({error:'Недоступно в демонстрации'},404);
     if(path==='/api/me')return response(profile());
+    if(path==='/api/publication-seen'){noticeSeen='seen';try{localStorage.setItem(noticeKey,noticeSeen);}catch{}return response({seen:true});}
     if(path==='/api/publication-choice'){const b=JSON.parse(options.body);noticeSeen=publicationPrompt().version;if(activeDemoPolicy()&&!b.dismissed)prefs={...prefs,public_profile:b.public_profile,public_name:b.public_profile,public_avatar:b.public_avatar};try{localStorage.setItem(noticeKey,noticeSeen);}catch{}return response({...prefs,publication_prompt:publicationPrompt()});}
     if(path.startsWith('/api/admin/')&&!admin)return response({error:'Нет доступа'},403);
     if(path==='/api/admin/policy'){

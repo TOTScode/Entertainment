@@ -385,10 +385,10 @@ test('publication popup: existing/new users, pending choice, policy confirmation
   assert.equal(saved.data.publication_prompt.requested_avatar,true);
   assert.equal((await call('/api/me',alexey)).data.preferences.publication_prompt.needs_choice,false);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) n FROM privacy_events WHERE granted=1").get().n,0);
-  // Publishing a policy requires a fresh confirmation; never auto-enable earlier requests.
+  // A new policy never reopens a seen popup and never auto-enables earlier requests.
   env.DB.raw.prepare('INSERT INTO policy_documents VALUES(?,?,?,?)').run('fixture-v1',JSON.stringify({processing_basis:'contract'}),Date.now()/1000,ADMIN);
   const published=(await call('/api/me',alexey)).data.preferences.publication_prompt;
-  assert.equal(published.needs_choice,true);
+  assert.equal(published.needs_choice,false);
   assert.equal(published.requested_profile,true);
   assert.equal((await call('/api/publication-choice',alexey,{method:'POST',body:choice})).status,409);
   const current={...choice,notice_version:published.version};
@@ -557,4 +557,44 @@ test('Telegram name is separately opt-in: old profile choice and popup dismissal
   assert.equal((await row(admin)).name,'Алексей Тестовый');
   const {auditCounts}=await import('../../scripts/audit-publication.mjs');
   assert.equal(auditCounts(env.DB.raw).consent.names_without_recorded_grant,0);
+});
+
+test('popup is shown once per account: first visible receipt survives reload, policy changes and absent choice without granting anything', async () => {
+  const first=(await call('/api/me',alexey)).data;
+  const body={notice_version:first.preferences.publication_prompt.version};
+  assert.equal(first.preferences.publication_prompt.needs_choice,true);
+  assert.equal((await call('/api/me',alexey)).data.preferences.publication_prompt.needs_choice,true);
+  assert.equal((await call('/api/publication-seen',null,{method:'POST',body})).status,401);
+  assert.equal((await call('/api/publication-seen',alexey,{method:'POST',body:{}})).status,400);
+  assert.equal((await call('/api/publication-seen',{id:88,first_name:'Unregistered'},{method:'POST',body})).status,404);
+  assert.equal((await call('/api/publication-seen',alexey,{method:'POST',body:{...body,user_id:999}})).status,200);
+  const receipt=env.DB.raw.prepare('SELECT * FROM publication_prompt_seen WHERE user_id=7').get();
+  assert.equal((await call('/api/publication-seen',alexey,{method:'POST',body:{notice_version:'another-version'}})).status,200);
+  assert.deepEqual(env.DB.raw.prepare('SELECT * FROM publication_prompt_seen WHERE user_id=7').get(),receipt);
+  assert.equal((await call('/api/me',alexey)).data.preferences.publication_prompt.needs_choice,false);
+  assert.equal((await call('/api/me',{id:89,first_name:'New'})).data.preferences.publication_prompt.needs_choice,true);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM publication_choices').get().n,0);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM privacy_events').get().n,0);
+  env.DB.raw.prepare('INSERT INTO policy_documents VALUES(?,?,?,?)').run('later-policy',JSON.stringify({processing_basis:'contract'}),Date.now()/1000,ADMIN);
+  const updated=(await call('/api/me',alexey)).data;
+  assert.equal(updated.preferences.publication_prompt.needs_choice,false);
+  assert.equal(updated.preferences.public_profile,false);assert.equal(updated.preferences.public_name,false);assert.equal(updated.preferences.public_avatar,false);
+  // New terms require an explicit settings action, never a repeated popup or automatic grant.
+  const selected=await call('/api/preferences',alexey,{method:'PUT',body:{public_profile:true,public_name:true,public_avatar:false,policy_version:'later-policy',confirm_consent:true}});
+  assert.equal(selected.status,200);assert.equal(selected.data.public_name,1);
+  assert.equal((await call('/api/me',alexey)).data.preferences.publication_prompt.needs_choice,false);
+});
+
+test('first-view migration treats existing saved and dismissed popup versions as seen without changing settings or choices', async () => {
+  const db=createDb({upTo:19});
+  for(const id of [1,2,3])db.raw.prepare('INSERT INTO users(id,created_at) VALUES(?,1)').run(id);
+  db.raw.prepare('UPDATE users SET public_profile=1,public_avatar=1 WHERE id=1').run();
+  const insert=db.raw.prepare('INSERT INTO publication_choices(user_id,notice_version,public_profile,public_avatar,dismissed,created_at) VALUES(?,?,?,?,?,?)');
+  insert.run(1,'old-v1:pending',1,1,0,10);insert.run(1,'old-v2:pending',0,0,1,20);insert.run(2,'old-v1:pending',0,0,1,30);
+  db.applyRemaining(19);
+  const receipts=db.raw.prepare('SELECT user_id,notice_version,first_seen_at FROM publication_prompt_seen ORDER BY user_id').all();
+  assert.deepEqual(receipts.map(r=>[r.user_id,r.notice_version,r.first_seen_at]),[[1,'old-v1:pending',10],[2,'old-v1:pending',30]]);
+  assert.equal(db.raw.prepare('SELECT public_profile+public_avatar n FROM users WHERE id=1').get().n,2);
+  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM publication_choices').get().n,3);
+  assert.equal(db.raw.prepare('SELECT COUNT(*) n FROM privacy_events').get().n,0);
 });
