@@ -129,7 +129,7 @@ export async function quizState(db, userId, now) {
       .prepare(
         "SELECT z.id, z.title, z.starts_at, z.ends_at, SUM(q.voided_at IS NULL) AS total, " +
         "(SELECT COUNT(*) FROM quiz_answers a JOIN quiz_questions q2 ON q2.id = a.question_id WHERE q2.quiz_id = z.id AND a.user_id = ?2 AND a.correct = 1 AND q2.voided_at IS NULL) AS right_count " +
-        `FROM quizzes z LEFT JOIN quiz_questions q ON q.quiz_id = z.id WHERE z.ends_at <= ?1 GROUP BY z.id ORDER BY z.ends_at DESC LIMIT ${PAST_LIMIT}`,
+        `FROM quizzes z LEFT JOIN quiz_questions q ON q.quiz_id = z.id WHERE z.ends_at <= ?1 AND NOT EXISTS (SELECT 1 FROM hidden_quiz_archive h WHERE h.quiz_id = z.id) GROUP BY z.id ORDER BY z.ends_at DESC LIMIT ${PAST_LIMIT}`,
       )
       .bind(now, userId),
   ]);

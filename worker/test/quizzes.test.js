@@ -1,5 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { UNIT } from "../src/money.js";
 import {
@@ -37,6 +38,32 @@ beforeEach(() => {
   db = createDb();
   addUser(1);
   addUser(2);
+});
+
+test("скрытие двух прошлых викторин сохраняет ответы, начисления и остальные викторины", async () => {
+  const first = await make("Кто это?");
+  const question = qid(first);
+  await openQuestion(db, 1, question, NOW);
+  await answerQuestion(db, 1, question, "Gerrard", NOW + 1);
+  const second = await make("Стадион");
+  const other = await make("Клубный архив");
+  // These two have ended; the unrelated quiz and a same-named future quiz stay visible.
+  db.raw.prepare("UPDATE quizzes SET ends_at=1 WHERE id IN (?,?)").run(first, second);
+  const future = await make("Стадион");
+  const snapshot = () => JSON.stringify([
+    db.raw.prepare("SELECT * FROM quizzes ORDER BY id").all(),
+    db.raw.prepare("SELECT * FROM quiz_answers ORDER BY user_id, question_id").all(),
+    db.raw.prepare("SELECT * FROM transactions ORDER BY id").all(),
+  ]);
+  const before = snapshot();
+  const migration = readFileSync(new URL('../migrations/0021_hide_two_past_quizzes.sql', import.meta.url), 'utf8');
+  db.raw.exec(migration);
+  db.raw.exec(migration); // Safe to retry.
+  assert.equal(snapshot(), before);
+  assert.deepEqual(db.raw.prepare('SELECT quiz_id FROM hidden_quiz_archive ORDER BY quiz_id').all().map(r => r.quiz_id), [first, second]);
+  const state = await quizState(db, 1, quiz(future).ends_at + 1);
+  assert.deepEqual(state.past.map(q => q.id), [future, other]);
+  assert.equal((await pastQuiz(db, 1, first, NOW)).questions[0].answer, 'Gerrard');
 });
 
 test("ответ: без учёта регистра, ё, пробелов и знаков препинания, по любому варианту", () => {

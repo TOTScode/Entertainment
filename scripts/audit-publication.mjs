@@ -2,6 +2,10 @@
 import { spawnSync } from 'node:child_process';
 
 export const AUDIT_QUERIES = [
+  ['quiz_archive', `SELECT
+    (SELECT COUNT(*) FROM hidden_quiz_archive h JOIN quizzes z ON z.id=h.quiz_id WHERE TRIM(z.title)='Кто это?') AS hidden_who_quizzes,
+    (SELECT COUNT(*) FROM hidden_quiz_archive h JOIN quizzes z ON z.id=h.quiz_id WHERE TRIM(z.title)='Стадион') AS hidden_stadium_quizzes,
+    (SELECT COUNT(*) FROM quizzes z WHERE TRIM(z.title) IN ('Кто это?','Стадион') AND z.ends_at<=unixepoch() AND NOT EXISTS(SELECT 1 FROM hidden_quiz_archive h WHERE h.quiz_id=z.id)) AS remaining_target_quizzes`],
   ['accounts', `SELECT COUNT(*) AS registered_users,
     COALESCE(SUM(NULLIF(TRIM(nickname),'') IS NOT NULL),0) AS app_nickname_present,
     COALESCE(SUM(NULLIF(TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')),'') IS NOT NULL),0) AS telegram_name_present,
