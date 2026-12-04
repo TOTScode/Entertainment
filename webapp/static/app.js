@@ -1,6 +1,7 @@
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
+const originalVerticalSwipesEnabled = tg?.isVerticalSwipesEnabled !== false;
 
 // Use a controlled palette rather than combining arbitrary Telegram theme colors.
 function applyTheme() {
@@ -117,6 +118,12 @@ function showRetry(container, message, retry) {
 function openTab(name) {
   window.scrollTo({ top: 0, behavior: "instant" });
   for (const t of TABS) $(`tab-${t}`).classList.toggle("hidden", t !== name);
+  document.documentElement.classList.toggle("table-scroll-active", name === "table");
+  if (tg?.isVersionAtLeast?.("7.7")) {
+    if (name === "table") tg.disableVerticalSwipes?.();
+    else if (originalVerticalSwipesEnabled) tg.enableVerticalSwipes?.();
+  }
+  updateTableBackTop();
   if (name === "table") loadBoard();
   if (name === "predictions") loadPredictionsTab();
   if (name === "quizzes") {
@@ -130,6 +137,19 @@ function openTab(name) {
     else b.removeAttribute("aria-current");
   });
   try { localStorage.setItem("tots_tab", name); } catch {}
+}
+
+function updateTableBackTop() {
+  $("board-back-top").hidden = $("tab-table").classList.contains("hidden") || window.scrollY <= 240;
+}
+
+function initTableScrolling() {
+  window.addEventListener("scroll", updateTableBackTop, { passive: true });
+  window.addEventListener("resize", updateTableBackTop, { passive: true });
+  $("board-back-top").onclick = () => {
+    $("board-title").focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  };
 }
 
 function formatDate(ts) {
@@ -1703,6 +1723,7 @@ async function init() {
     loadAudit();
   }
   initComplianceUI();
+  initTableScrolling();
   initPredictions();
   initQuizzes();
   // Подгрузка истории при прокрутке до конца списка

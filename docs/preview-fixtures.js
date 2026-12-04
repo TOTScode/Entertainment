@@ -26,12 +26,14 @@
   if(state==='live')match.my=[{id:1,is_admin_test:admin,status:'active',market:'1x2',outcome:'1',stake:10,price:2.1,payout:21,next_change_at:0}];
   const players=[{id:2,name:'Северная трибуна',quizzes:8,quiz_percent:80,predictions:15,prediction_percent:60,qualified:true},{id:1,name:'Твой ник',quizzes:6,quiz_percent:72,predictions:10,prediction_percent:80,qualified:false},{id:3,name:'Голос стадиона',quizzes:5,quiz_percent:75,predictions:12,prediction_percent:58,qualified:false},{id:4,name:'Новый игрок',quizzes:0,quiz_percent:null,predictions:0,prediction_percent:null,qualified:false}].filter(p=>!admin||p.id!==1).sort((a,b)=>b.quizzes*(b.quiz_percent||0)-a.quizzes*(a.quiz_percent||0)||a.name.localeCompare(b.name,'ru')||a.id-b.id).map((p,i)=>({...p,rank:i+1}));
 
+  if(state==='long')for(let id=5;id<=25;id++)players.push({id,name:'Участник '+id,quizzes:0,quiz_percent:null,predictions:0,prediction_percent:null,qualified:false,rank:players.at(-1).rank});
   if(state==='long')players[0].name="УчастникСОченьДлиннымНикомБезПробеловДляПроверкиПереноса";
   const transactions=[{id:3,type:"quiz_reward",amount:1,quiz:"Легенды футбола",created_at:now()-600},{id:2,type:"bet",amount:-10,match:"Арсенал — Интер",market:"1x2",outcome:"1",created_at:now()-86400},{id:1,type:"payout",amount:18,match:"Бавария — Бенфика",market:"1x2",outcome:"1",created_at:now()-86400*2}];
   const adminUsers=[{id:2,name:"Северная трибуна",username:"north_stand",balance:70,created_at:now()-86400*30,is_blocked:false,public_profile:true,public_avatar:true},{id:1,name:"Твой ник",username:"tots_player",balance:72,created_at:now()-86400*24,is_blocked:false}];
   const adminAudit=[];
   const handlers = new Map();
-  window.Telegram={WebApp:{initData:"local-demo-only",initDataUnsafe:{start_param:params.get('tab')||'quizzes'},get colorScheme(){return theme;},ready(){},expand(){},setHeaderColor(){},setBackgroundColor(){},onEvent(name,fn){handlers.set(name,fn);},HapticFeedback:{notificationOccurred(){}}}};
+  let verticalSwipesEnabled=true;
+  window.Telegram={WebApp:{initData:"local-demo-only",initDataUnsafe:{start_param:params.get('tab')||'quizzes'},get colorScheme(){return theme;},get isVerticalSwipesEnabled(){return verticalSwipesEnabled;},isVersionAtLeast(){return true;},disableVerticalSwipes(){verticalSwipesEnabled=false;document.documentElement.dataset.previewVerticalSwipes='disabled';},enableVerticalSwipes(){verticalSwipesEnabled=true;document.documentElement.dataset.previewVerticalSwipes='enabled';},ready(){},expand(){},setHeaderColor(){},setBackgroundColor(){},onEvent(name,fn){handlers.set(name,fn);},HapticFeedback:{notificationOccurred(){}}}};
   const response=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
   window.fetch=async(input,options={})=>{
     const url=new URL(input,location.href),path=url.pathname;

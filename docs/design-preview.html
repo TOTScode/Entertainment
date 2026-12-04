@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101712">
   <title>TOTS · новый дизайн · демонстрация</title>
-  <script src="preview-fixtures.js?v=6de8a92ab1"></script>
-  <link rel="stylesheet" href="../webapp/static/style.css?v=6b7a4f9d46">
+  <script src="preview-fixtures.js?v=14932a9255"></script>
+  <link rel="stylesheet" href="../webapp/static/style.css?v=f28849fae0">
 </head>
 <body>
 <aside class="preview-tools" aria-label="Настройки демонстрации">
@@ -90,7 +90,7 @@
 
     <!-- Таблица -->
     <section id="tab-table" class="tab hidden">
-      <div class="page-heading"><h1>Таблица</h1><p>Рейтинг по викторинам и точности ответов</p></div>
+      <div class="page-heading"><h1 id="board-title" tabindex="-1">Таблица</h1><p>Рейтинг по викторинам и точности ответов</p></div>
       <div class="season-filter"><label for="board-season">Сезон</label><div class="season-picker"><select id="board-season"><option value="">Текущий сезон</option></select><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 6 4 4 4-4"/></svg></div></div>
       <div class="card board-card">
         <div id="board-note" class="muted small"></div>
@@ -98,6 +98,7 @@
       </div>
       <details class="disclosure help-block"><summary>Как считаются показатели</summary><p class="muted">Викторины — завершённые попытки; точность — по действительным вопросам. Прогнозы — рассчитанные верные и неверные прогнозы всех рынков. Отмены и возвраты исключены. Если данных нет, показан прочерк.</p><p class="muted">Сортировка по викторинам и точности ответов. Оценка = количество завершённых викторин × (правильные ответы / все завершённые действительные вопросы). Выше оценка — выше место. При равной оценке место общее; ник и ID задают порядок внутри равенства. Прогнозы и BIST не влияют на место.</p></details>
       <div id="board-me" class="board-me hidden"></div>
+      <button id="board-back-top" class="board-back-top" type="button" aria-label="Наверх таблицы" title="Наверх таблицы" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"><path d="m6 11 6-6 6 6M12 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </section>
 
     <!-- Профиль -->
@@ -310,6 +311,6 @@
     <button data-tab="profile"><span id="nav-profile-avatar" class="nav-icon nav-avatar" aria-hidden="true"><img id="nav-profile-photo" alt="" hidden><svg id="nav-profile-placeholder" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/></svg></span>Профиль</button>
   </nav>
 
-  <script src="../webapp/static/app.js?v=61e4776c5a"></script>
+  <script src="../webapp/static/app.js?v=2c9a4d1566"></script>
 </body>
 </html>
